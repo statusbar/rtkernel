@@ -123,6 +123,11 @@ podman exec "$cid" mkdir -p /variant /out
 echo "==> Staging variant into container"
 podman cp "$variant_dir/build.conf" "$cid:/variant/"
 podman cp "$variant_dir/config" "$cid:/variant/"
+# A variant's patches/*.patch (git format-patch output) are applied in name
+# order on top of KERNEL_REF; the build stops if one does not apply.
+if [ -d "$variant_dir/patches" ]; then
+  podman cp "$variant_dir/patches" "$cid:/variant/patches"
+fi
 
 echo "==> Compiling — this is the long part"
 podman exec -i "$cid" bash <<'BUILD'
@@ -150,8 +155,18 @@ if [ -z "${KERNEL_REF:-}" ]; then
 fi
 
 echo "==> [container] Checking out $KERNEL_REF"
-git checkout --quiet --detach "$KERNEL_REF"
+git am --abort >/dev/null 2>&1 || true
+git checkout --quiet --force --detach "$KERNEL_REF"
 git clean -qfdx
+
+if [ -d /variant/patches ]; then
+  for p in /variant/patches/*.patch; do
+    [ -e "$p" ] || continue
+    echo "==> [container] Applying $(basename "$p")"
+    git -c user.name="$KBUILD_BUILD_USER" -c user.email="$KBUILD_BUILD_USER@$KBUILD_BUILD_HOST" \
+      am --quiet --keep-cr "$p"
+  done
+fi
 
 if [ -z "${KBUILD_BUILD_TIMESTAMP:-}" ]; then
   export KBUILD_BUILD_TIMESTAMP=$(git show -s --format=%cI "$KERNEL_REF")

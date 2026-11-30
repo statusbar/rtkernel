@@ -29,6 +29,7 @@ variants/<name>/
   config       # full kernel .config
   cmdline.txt  # /boot/firmware/cmdline.txt (PARTUUID as __PARTUUID__)
   README.md    # what this variant is and why
+  patches/     # optional: git format-patch files applied in name order
 ```
 
 `build.sh <name>` reads the variant, builds the kernel + headers `.deb`s,

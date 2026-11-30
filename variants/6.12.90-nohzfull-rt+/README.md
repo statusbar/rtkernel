@@ -20,3 +20,15 @@ transport, and its root integration tests, could not run on the node.
 `mqprio` that was already there: the credit-based shaper is what
 statusbar's tc client installs for an AVB talker, and ETF/TAPRIO are the
 other two 802.1Q TSN qdiscs, cheap to have on hand.
+
+## 1.0-3: macb keeps a padded frame's TX timestamp
+
+`patches/0001-net-macb-keep-a-padded-frame-s-TX-timestamp.patch`. The macb
+driver padded a frame shorter than 60 octets by replacing it with a copy,
+and the copy had neither the sending socket nor its timestamp request:
+the frame went out with no TX timestamp and no error. A standard 802.1AS
+Sync (58 octets) is such a frame, so ptp4l faulted as grandmaster ("send
+sync failed"). The patch grows the frame in place, as `__skb_pad()` does;
+a shared frame is still copied. Mainline had the same code when this was
+written (it carries a `Fixes:` tag for upstream).
+

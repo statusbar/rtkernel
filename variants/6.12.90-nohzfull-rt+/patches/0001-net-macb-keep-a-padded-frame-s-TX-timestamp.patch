@@ -1,0 +1,60 @@
+From d2fd47b31991b11ef7f4bed51884afe1b46d7e68 Mon Sep 17 00:00:00 2001
+From: Jeff Koftinoff <jeff.koftinoff@statusbar.com>
+Date: Sun, 29 Nov 2026 18:10:08 -0800
+Subject: [PATCH] net: macb: keep a padded frame's TX timestamp
+
+macb_pad_and_fcs() pads a frame shorter than ETH_ZLEN, and makes room
+for the FCS, by replacing the skb with a copy from skb_copy_expand()
+when the skb is cloned or lacks tailroom. The copy keeps neither
+skb->sk nor skb_shinfo()->tx_flags. macb_start_xmit() checks
+SKBTX_HW_TSTAMP after the padding, so the hardware is never asked to
+timestamp the frame, and skb_tstamp_tx() would have no socket to
+deliver to anyway. A frame from an AF_PACKET socket has about four
+octets of tailroom, so every short event frame a PTP daemon sends
+loses its TX timestamp silently: a 44-octet 802.1AS Sync is a
+58-octet frame, and ptp4l acting as grandmaster faults with "send
+sync failed". Frames of ETH_ZLEN or more are not affected, which is
+why Pdelay messages (68 octets) work.
+
+Grow the skb in place with pskb_expand_head(), after skb_linearize()
+for a nonlinear one, as __skb_pad() does. The skb keeps its socket and
+its timestamp request. A shared skb still goes through a copy, as it
+may not be changed.
+
+Fixes: 653e92a9175e ("net: macb: add support for padding and fcs computation")
+---
+ drivers/net/ethernet/cadence/macb_main.c | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/ethernet/cadence/macb_main.c b/drivers/net/ethernet/cadence/macb_main.c
+index 728f552..1c76edd 100644
+--- a/drivers/net/ethernet/cadence/macb_main.c
++++ b/drivers/net/ethernet/cadence/macb_main.c
+@@ -2397,13 +2397,26 @@ static int macb_pad_and_fcs(struct sk_buff **skb, struct net_device *ndev)
+ 		padlen += ETH_FCS_LEN;
+ 	}
+ 
+-	if (cloned || tailroom < padlen) {
++	if (skb_shared(*skb)) {
++		/* A shared skb may not be changed: send a copy of it. */
+ 		nskb = skb_copy_expand(*skb, 0, padlen, GFP_ATOMIC);
+ 		if (!nskb)
+ 			return -ENOMEM;
+ 
+ 		dev_consume_skb_any(*skb);
+ 		*skb = nskb;
++	} else if (cloned || tailroom < padlen) {
++		/* Grow this skb in place. A copy has neither the socket nor the
++		 * SKBTX_HW_TSTAMP request of the frame it copies, so a frame
++		 * shorter than ETH_ZLEN, a PTP Sync among them, would be sent
++		 * without the TX timestamp its sender asked for.
++		 */
++		if (skb_linearize(*skb))
++			return -ENOMEM;
++		if (pskb_expand_head(*skb, 0,
++				     max_t(int, 0, padlen - skb_tailroom(*skb)),
++				     GFP_ATOMIC))
++			return -ENOMEM;
+ 	}
+ 
+ 	if (padlen > ETH_FCS_LEN)
