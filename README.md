@@ -1,9 +1,26 @@
-# statusbar-rtkernel
+# rtkernel
 
-Reproducible PREEMPT_RT kernel builds for Raspberry Pi 5, packaged as
-Debian `.deb`s. Built in a Debian Trixie container via Podman, designed
-to be driven from per-variant config snapshots that you commit and pin
-to a kernel SHA.
+Scripts that build a real-time (PREEMPT_RT) Linux kernel for the
+Raspberry Pi 5 as Debian packages, in a container, from a pinned kernel
+commit. Each directory under `variants/` is one kernel: its config,
+pinned commit, boot command line (CPUs 2-3 isolated) and optional
+patches.
+
+Two variants ship:
+
+- `6.12.90-nohzfull-rt+` is the default kernel of the statusbar Pi 5
+  image. It carries a fix for TX timestamps on short frames in the macb
+  network driver, which ptp4l needs to send Sync as grandmaster.
+- `6.18-nohzfull-rt+` tracks the newer series. Its config is still a
+  6.12 seed.
+
+Run `./build.sh 6.12.90-nohzfull-rt+`, then
+`./deploy.sh 6.12.90-nohzfull-rt+ user@host`, reboot, and run
+`verify.sh` on the board. arm64 hosts build natively; x86_64 hosts
+cross-compile.
+
+Read next: the variant's README under `variants/`,
+[docs/X86_HOSTS.md](docs/X86_HOSTS.md), and [Reverting](#reverting).
 
 > Portions of this repository were developed with assistance from Claude,
 > an AI model by Anthropic. The kernel itself is upstream Linux under its
@@ -48,10 +65,10 @@ Pi's `PARTUUID`).
 
 ## Quick start
 
-Build and deploy the pinned 6.12.70 variant:
+Build and deploy the pinned 6.12.90 variant:
 
-    ./build.sh  6.12.70-nohzfull-rt+
-    ./deploy.sh 6.12.70-nohzfull-rt+ pi@raspberrypi
+    ./build.sh  6.12.90-nohzfull-rt+
+    ./deploy.sh 6.12.90-nohzfull-rt+ pi@raspberrypi
     ssh pi@raspberrypi sudo reboot
     ssh pi@raspberrypi 'bash -s' < verify.sh
 
@@ -68,17 +85,19 @@ Inspect or wipe the source cache (substitute `-cross` on x86_64 hosts):
 
 ## Variants
 
-Three are shipped:
+Two are shipped:
 
 | Variant | Pin | Notes |
 | --- | --- | --- |
-| `6.12.70-nohzfull-rt+` | commit `88969c95` (2026-02-11) | The kernel running on jdk01A. |
-| `6.12.90-nohzfull-rt+` | commit `998e6404` on `rpi-6.12.y` | Pinned to the merge that bumps the branch to Linux 6.12.90. |
-| `6.18-nohzfull-rt+` | branch `rpi-6.18.y` (auto-pinned per build) | Series tracker — accepts any 6.18.x point release. |
+| `6.12.90-nohzfull-rt+` | commit `998e6404` on `rpi-6.12.y` | Pinned to the merge that bumps the branch to Linux 6.12.90. The Pi 5 image's default. Adds AF_XDP sockets and the CBS, ETF and TAPRIO qdiscs, and carries the macb short-frame TX timestamp patch in `patches/`. |
+| `6.18-nohzfull-rt+` | branch `rpi-6.18.y` (auto-pinned per build) | Series tracker — accepts any 6.18.x point release. Its `config` is an older 6.12 seed; see its README. |
 
-All apply: `PREEMPT_RT`, `HZ=1000`, `NO_HZ_FULL`, `RCU_NOCB_CPU`,
+The statusbar umbrella's `build-pi5-image.sh` builds
+`6.12.90-nohzfull-rt+` unless you pass `--kernel <variant>`.
+
+Both apply: `PREEMPT_RT`, `HZ=1000`, `NO_HZ_FULL`, `RCU_NOCB_CPU`,
 `IRQ_FORCED_THREADING`, ftrace + osnoise + hwlat tracers, BPF + perf.
-All isolate `cpu2-3` via cmdline (`isolcpus=2-3 nohz_full=2-3
+Both isolate `cpu2-3` via cmdline (`isolcpus=2-3 nohz_full=2-3
 rcu_nocbs=2-3 irqaffinity=0-1`) leaving `cpu0-1` for housekeeping.
 
 ### Variant naming: X.Y vs X.Y.Z
@@ -86,7 +105,7 @@ rcu_nocbs=2-3 irqaffinity=0-1`) leaving `cpu0-1` for housekeeping.
 The kernel version prefix in the variant name determines how strictly
 `build.sh`'s post-build assertion checks what was actually built:
 
-- **`X.Y.Z-…`** — pin a specific point release (e.g. `6.12.70-…`).
+- **`X.Y.Z-…`** — pin a specific point release (e.g. `6.12.90-…`).
   `build.sh` refuses if the produced kernel's `X.Y.Z` doesn't match.
   Use this when you care about a known-good point release and want
   rebuilds to fail loudly if the pin drifts.
@@ -133,7 +152,7 @@ resolved SHA back into `build.conf`.
 ├── podman/Containerfile.trixie    # arm64 host → native arm64 build
 ├── podman/Containerfile.cross     # x86_64 host → arm64 cross-build
 ├── docs/X86_HOSTS.md
-└── variants/<name>/{build.conf, config, cmdline.txt, README.md}
+└── variants/<name>/{build.conf, config, cmdline.txt, README.md, patches/}
 ```
 
 ## Reverting
