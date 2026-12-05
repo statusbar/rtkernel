@@ -9,7 +9,12 @@ the full Raspberry Pi DTB set (Pi 5, Pi 500, CM5, CM5L, PCIe, IOMMU). The
 "Linux 6.12.85" merge point on the same branch is upstream-only and ships
 a stub `bcm2712-rpi-5-b.dts`, so it does not boot the Pi 5 cleanly.
 
-CPU topology + isolation are the same as `6.12.70-nohzfull-rt+`.
+CPUs 2-3 are isolated for real-time work and CPUs 0-1 do housekeeping
+(`isolcpus=2-3 nohz_full=2-3 rcu_nocbs=2-3 irqaffinity=0-1` in
+`cmdline.txt`).
+
+This is the default kernel of the statusbar Pi 5 image
+(`build-pi5-image.sh` in the umbrella).
 
 ## 1.0-2: AF_XDP and the TSN qdiscs
 

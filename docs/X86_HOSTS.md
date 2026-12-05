@@ -28,11 +28,11 @@ didn't take effect — that's the first thing to check.
 
 Run:
 
-    ./build.sh 6.18.29-nohzfull-rt+
+    ./build.sh 6.18-nohzfull-rt+
 
 Verify the output is actually arm64:
 
-    dpkg-deb -I variants/6.18.29-nohzfull-rt+/out/linux-image-*.deb \
+    dpkg-deb -I variants/6.18-nohzfull-rt+/out/linux-image-*.deb \
       | grep Architecture
     # Architecture: arm64
 
