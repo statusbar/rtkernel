@@ -14,7 +14,7 @@ CPUs 2-3 are isolated for real-time work and CPUs 0-1 do housekeeping
 `cmdline.txt`).
 
 This is the default kernel of the statusbar Pi 5 image
-(`build-pi5-image.sh` in the umbrella).
+(`scripts/build-pi5-image.sh` in the umbrella).
 
 ## 1.0-2: AF_XDP and the TSN qdiscs
 

@@ -92,7 +92,7 @@ Two are shipped:
 | `6.12.90-nohzfull-rt+` | commit `998e6404` on `rpi-6.12.y` | Pinned to the merge that bumps the branch to Linux 6.12.90. The Pi 5 image's default. Adds AF_XDP sockets and the CBS, ETF and TAPRIO qdiscs, and carries the macb short-frame TX timestamp patch in `patches/`. |
 | `6.18-nohzfull-rt+` | branch `rpi-6.18.y` (auto-pinned per build) | Series tracker — accepts any 6.18.x point release. Its `config` is an older 6.12 seed; see its README. |
 
-The statusbar umbrella's `build-pi5-image.sh` builds
+The statusbar umbrella's `scripts/build-pi5-image.sh` builds
 `6.12.90-nohzfull-rt+` unless you pass `--kernel <variant>`.
 
 Both apply: `PREEMPT_RT`, `HZ=1000`, `NO_HZ_FULL`, `RCU_NOCB_CPU`,
